@@ -1,0 +1,20 @@
+# PHPStan static analysis (run in CI: "PHP lint & Composer" job).
+# Level 0 = basic checks (unknown classes/functions/methods, wrong arg counts).
+# Existing findings live in phpstan-baseline.neon so only NEW problems fail a PR.
+# Raise the level gradually; never add to the baseline to silence new code.
+includes:
+    - phpstan-baseline.neon
+
+parameters:
+    level: 0
+    paths:
+        - .
+    excludePaths:
+        - vendor/*
+        - components/*
+        - node_modules/*
+        - uploads/*
+        - backups/*
+    # Constants (DB_SERVER, APP_SECRET_KEY, ...) come from the generated config.php
+    scanFiles:
+        - config.php.example

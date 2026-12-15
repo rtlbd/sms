@@ -43,3 +43,7 @@ Thumbs.db
 !.yarn/sdks
 !.yarn/versions
 .pnp.*
+
+# Python bytecode
+__pycache__/
+*.pyc
