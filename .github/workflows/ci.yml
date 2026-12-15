@@ -93,7 +93,29 @@ jobs:
         run: yarn install --frozen-lockfile --ignore-scripts --non-interactive --modules-folder "$RUNNER_TEMP/frontend-check"
 
       - name: Yarn audit (high and critical)
-        run: yarn audit --groups dependencies --level high
+        # Fails on high/critical advisories. Retries when the audit service is
+        # rate-limited or down; if it stays unreachable, warns instead of
+        # blocking (Dependabot alerts still cover frontend dependencies).
+        run: |
+          for attempt in 1 2 3 4; do
+            out="$(yarn audit --groups dependencies --json 2>&1 || true)"
+            summary="$(grep '"type":"auditSummary"' <<<"$out" || true)"
+            if [ -n "$summary" ]; then
+              jq -r '.data.vulnerabilities | "Vulnerabilities: \(.)"' <<<"$summary"
+              bad="$(jq '.data.vulnerabilities.high + .data.vulnerabilities.critical' <<<"$summary")"
+              if [ "$bad" -gt 0 ]; then
+                grep '"type":"auditAdvisory"' <<<"$out" \
+                  | jq -r '.data.advisory | select(.severity == "high" or .severity == "critical")
+                           | "::error::\(.severity): \(.module_name) \(.vulnerable_versions) — \(.title) (\(.url))"' \
+                  | sort -u
+                exit 1
+              fi
+              exit 0
+            fi
+            echo "yarn audit attempt ${attempt} failed: $(grep -m1 -iE 'error|[0-9]{3}' <<<"$out" | cut -c1-200)"
+            sleep $((attempt * 20))
+          done
+          echo "::warning::yarn audit service unavailable after 4 attempts; frontend audit skipped for this run"
 
   docker:
     name: Docker build & smoke
