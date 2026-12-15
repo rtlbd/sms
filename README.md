@@ -56,12 +56,12 @@ Local dumps land in `./backups/` (mounted into app + cron).
 ## Before first production boot
 
 1. **DNS** — point `sms.rtlbd.com` A/AAAA to this server  
-2. **Secrets** — `DB_PASS`, `MYSQL_ROOT_PASSWORD`, `APP_SECRET_KEY` are required. The app container exits if `APP_SECRET_KEY` is empty, a default, or shorter than 32 characters. Never reuse the values from `.env.example` or CI.  
+2. **Secrets** — `DB_PASS`, `MYSQL_ROOT_PASSWORD`, `APP_SECRET_KEY` are required. The app container exits if `APP_SECRET_KEY` is empty, a default, or shorter than 32 characters. Never reuse the values from `.env.example` or CI.
 3. **Public URL** — keep:
    ```env
    PMA_ABSOLUTE_URI=https://sms.rtlbd.com/phpmyadmin/
    ```
-4. **DB import (required on a new server)** — the repo does not ship the full schema. Drop your production `.sql` dump into `docker/mysql/init/` before the first start (runs only on an empty volume), or restore one with `make restore`.  
+4. **DB import (required on a new server)** — the repo does not ship the full schema. Drop your production `.sql` dump into `docker/mysql/init/` before the first start (runs only on an empty volume), or restore one with `make restore`.
 5. `make up`
 
 ## phpMyAdmin login
@@ -82,7 +82,7 @@ Cookie auth at `/phpmyadmin/`. Use `.env` DB credentials:
 
 - Docker + Compose v2  
 - Make  
-- Ports `80`/tcp, `443`/tcp and `443`/udp free on the host, and **UDP 443 open in the firewall / cloud security group** (HTTP/3)  
+- Ports `80`/tcp, `443`/tcp and `443`/udp free on the host, and **UDP 443 open in the firewall / cloud security group** (HTTP/3)
 - Certs: `certs/fullchain.pem` + `certs/privkey.pem` (not in the repo; must cover `sms.rtlbd.com` or `*.rtlbd.com`)
 
 ## Database notes
