@@ -18,7 +18,7 @@
     "phpoffice/phpspreadsheet": "^1.18.0",
     "ravibpatel/jwt-session": "1.0.9",
     "firebase/php-jwt": "^7.0.2",
-    "chillerlan/php-qrcode": "^4.3.4",
+    "chillerlan/php-qrcode": "^6.0.1",
     "phpmailer/phpmailer": "^7.4",
     "guzzlehttp/guzzle": "^7.3.0",
     "google/recaptcha": "^1.2.4",
