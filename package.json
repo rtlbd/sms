@@ -8,7 +8,7 @@
     "fastclick": "^1.0.6",
     "flatpickr": "^4.6.6",
     "font-awesome": "^4.7.0",
-    "he": "^1.2.0",
+    "he": "^2.0.0",
     "ionicons": "^4.5.5",
     "jquery": "^4.1.0",
     "jquery-validation": "^1.19.0",
