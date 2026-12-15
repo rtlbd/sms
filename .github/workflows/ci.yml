@@ -47,11 +47,7 @@ jobs:
 
       - name: PHPStan (static analysis)
         # Existing findings are recorded in phpstan-baseline.neon; new ones fail the build.
-        run: |
-          # TEMPORARY: print a generated baseline on failure (removed once the baseline is committed)
-          phpstan analyse --no-progress --error-format=github --memory-limit=1G || {
-            phpstan analyse --no-progress --memory-limit=1G --generate-baseline=/tmp/baseline.neon --allow-empty-baseline
-            echo "=====BASELINE-START====="; cat /tmp/baseline.neon; echo "=====BASELINE-END====="; exit 1; }
+        run: phpstan analyse --no-progress --error-format=github --memory-limit=1G
 
   lint:
     name: Lint (workflows, shell, Dockerfile)
