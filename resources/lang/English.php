@@ -423,6 +423,7 @@ In the above example, the system will replace %name% with data from the Name col
     'error_no_contacts_found' => 'There are no new contacts found in uploaded file.',
     'success_contacts_saved' => '%count% contacts added successfully.',
     'success_contact_saved' => '%count% contact added successfully.',
+    'error_list_not_found' => 'Contacts list not found.',
     'error_contacts_list_exist' => 'Contacts list with this name already exists. Please provide a unique name.',
     'error_contact_exist' => 'This mobile number already exists in the contacts list.',
     'success_new_contact' => 'Added new contact successfully.',

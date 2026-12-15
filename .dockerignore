@@ -6,6 +6,11 @@
 .env.*
 !.env.example
 config.php
+vendor
+node_modules
+certs
+backups/*
+!backups/.htaccess
 
 # Build / compose (not needed inside app image)
 Dockerfile
@@ -23,5 +28,8 @@ docker/nginx
 **/.DS_Store
 *.xlsx
 *.xls
+!Contacts.xlsx
+!Example.xlsx
+!Example-MMS.xlsx
 Privacy Policy.txt
 .yarnrc

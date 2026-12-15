@@ -29,7 +29,7 @@ try {
             $logged_in_user->setReceivedSmsEmail(null);
         }
         $logged_in_user->setTimeZone($_POST["timezone"]);
-        if (isset($_POST["language"]) && file_exists(__DIR__ . "/../resources/lang/{$_POST["language"]}.php")) {
+        if (isset($_POST["language"]) && getLanguageFilePath($_POST["language"]) !== false) {
             $logged_in_user->setLanguage($_POST["language"]);
         }
         if (isset($_POST["sleepTimeFrom"]) && isset($_POST["sleepTimeTo"])) {
