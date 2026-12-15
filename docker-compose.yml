@@ -28,10 +28,10 @@ services:
       TZ: ${TIMEZONE:-Asia/Dhaka}
       DB_SERVER: db
       DB_USER: ${DB_USER:-app_cloudsms}
-      DB_PASS: ${DB_PASS:-cloudsms}
+      DB_PASS: ${DB_PASS:?Set DB_PASS in .env}
       DB_NAME: ${DB_NAME:-app_cloudsms}
       TIMEZONE: ${TIMEZONE:-Asia/Dhaka}
-      APP_SECRET_KEY: ${APP_SECRET_KEY:-change-me-to-a-long-random-string}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?Set APP_SECRET_KEY in .env (openssl rand -hex 32)}
       APP_SESSION_NAME: ${APP_SESSION_NAME:-SMS_GATEWAY}
       PURCHASE_CODE: ${PURCHASE_CODE:-}
       WAIT_FOR_DB: "1"
@@ -66,10 +66,10 @@ services:
       TZ: ${TIMEZONE:-Asia/Dhaka}
       DB_SERVER: db
       DB_USER: ${DB_USER:-app_cloudsms}
-      DB_PASS: ${DB_PASS:-cloudsms}
+      DB_PASS: ${DB_PASS:?Set DB_PASS in .env}
       DB_NAME: ${DB_NAME:-app_cloudsms}
       TIMEZONE: ${TIMEZONE:-Asia/Dhaka}
-      APP_SECRET_KEY: ${APP_SECRET_KEY:-change-me-to-a-long-random-string}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?Set APP_SECRET_KEY in .env (openssl rand -hex 32)}
       APP_SESSION_NAME: ${APP_SESSION_NAME:-SMS_GATEWAY}
       PURCHASE_CODE: ${PURCHASE_CODE:-}
       WAIT_FOR_DB: "1"
@@ -103,6 +103,8 @@ services:
   phpmyadmin:
     image: phpmyadmin:5.2.3
     container_name: sms-phpmyadmin
+    # Off by default. Start only when needed: docker compose --profile tools up -d phpmyadmin
+    profiles: ["tools"]
     expose:
       - "80"
     environment:
@@ -131,8 +133,8 @@ services:
       TZ: ${TIMEZONE:-Asia/Dhaka}
       MYSQL_DATABASE: ${DB_NAME:-app_cloudsms}
       MYSQL_USER: ${DB_USER:-app_cloudsms}
-      MYSQL_PASSWORD: ${DB_PASS:-cloudsms}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_PASSWORD: ${DB_PASS:?Set DB_PASS in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
       MARIADB_AUTO_UPGRADE: "1"
     # No host ports — only reachable as hostname "db" on the compose network.
     expose:

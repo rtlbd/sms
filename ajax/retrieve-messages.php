@@ -81,17 +81,18 @@ try {
         $timeLineItem["statusLabel"] = $statusLabel;
         $timeLineItem["statusColor"] = $statusColor;
         $timeLineItem["time"] = $message->getSentDate()->format('H:i:s');
+        $escapedNumber = htmlentities((string)$message->getNumber(), ENT_QUOTES);
         if (isset($contacts[$message->getNumber()])) {
-            $name = $contacts[$message->getNumber()];
-            $numberText = "$name<span class=\"hidden-xs\">&nbsp;({$message->getNumber()})</span>";
+            $name = htmlentities((string)$contacts[$message->getNumber()], ENT_QUOTES);
+            $numberText = "$name<span class=\"hidden-xs\">&nbsp;({$escapedNumber})</span>";
         } else {
-            $numberText = $message->getNumber();
+            $numberText = $escapedNumber;
         }
         $number = urlencode($message->getNumber());
         $timeLineItem["header"] = "<label><input type=\"checkbox\" name=\"messages\" class=\"resend-checkbox\" value=\"{$message->getID()}\">&nbsp;<a href=\"?mobileNumber={$number}\" style='color: inherit;'>{$numberText}</a></label>";
         if (in_array($message->getStatus(), ["Received", "Sent", "Delivered"]) && $_SESSION["userID"] == $message->getUserID() && $message->getDeviceID() != null && isValidMobileNumber($message->getNumber(), $message->type === "mms")) {
             $replyText = __("reply");
-            $timeLineItem["header"] .= "&nbsp;<a href=\"#\" class=\"reply-message\" title=\"{$replyText}\" data-number=\"{$message->getNumber()}\" data-device=\"{$message->getDeviceID()}\" data-sim=\"{$message->getSimSlot()}\"><i class=\"fa fa-reply\"></i></a>";
+            $timeLineItem["header"] .= "&nbsp;<a href=\"#\" class=\"reply-message\" title=\"{$replyText}\" data-number=\"{$escapedNumber}\" data-device=\"{$message->getDeviceID()}\" data-sim=\"{$message->getSimSlot()}\"><i class=\"fa fa-reply\"></i></a>";
         }
         $messageText = nl2br(htmlentities($message->getMessage()));
         $attachments = $message->getAttachments();

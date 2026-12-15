@@ -6,7 +6,7 @@ use chillerlan\QRCode\QROptions;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 
-class User extends Entity
+class User extends Entity implements JsonSerializable
 {
     public $name;
 
@@ -930,7 +930,7 @@ class User extends Entity
      * @return array
      * @throws Exception
      */
-    public function upload(string $fieldName, array $allowedExtensions = ['png', 'jpg', 'jpeg', 'gif', 'aac', '3gp', 'amr', 'mp3', 'm4a', 'wav', 'mp4', 'txt', 'vcf', 'html']): array
+    public function upload(string $fieldName, array $allowedExtensions = ['png', 'jpg', 'jpeg', 'gif', 'aac', '3gp', 'amr', 'mp3', 'm4a', 'wav', 'mp4', 'txt', 'vcf']): array
     {
         $attachments = [];
         if (isset($_FILES[$fieldName]['name'])) {
@@ -1037,5 +1037,28 @@ class User extends Entity
         }
         MysqliDb::getInstance()->rawQuery("UPDATE User SET credits = credits - {$count} WHERE ID = {$this->getID()}");
         $this->setCredits($this->getCredits() - $count);
+    }
+
+    /**
+     * Never expose the password hash in API responses.
+     * @return array
+     */
+    public function jsonSerialize(): array
+    {
+        $data = get_object_vars($this);
+        unset($data['password']);
+        return $data;
+    }
+
+    /**
+     * Data safe to hand to a device that belongs to someone else (shared devices):
+     * no password hash, API key or webhook URL.
+     * @return array
+     */
+    public function toPublicArray(): array
+    {
+        $data = $this->jsonSerialize();
+        unset($data['apiKey'], $data['webHook']);
+        return $data;
     }
 }

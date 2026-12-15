@@ -10,6 +10,26 @@ try {
     if (isset($_POST["messages"])) {
         $messages = json_decode($_POST["messages"], true);
         if (is_array($messages) && count($messages) > 0) {
+            // Device check: when the app identifies itself, only its own messages may be updated.
+            $reportingDeviceID = null;
+            if (isset($_POST["androidId"], $_POST["userId"])) {
+                $device = new Device();
+                $device->setAndroidID($_POST["androidId"]);
+                $device->setUserID($_POST["userId"]);
+                if (!$device->read()) {
+                    http_response_code(401);
+                    echo json_encode(["success" => false, "data" => null, "error" => ["code" => 401, "message" => __("error_device_not_found")]]);
+                    exit();
+                }
+                $reportingDeviceID = $device->getID();
+            }
+            // Only transitions a phone can legitimately report. Final states are never rewritten,
+            // so this endpoint cannot be used to re-trigger retries or hide delivered messages.
+            $allowedTransitions = [
+                "Pending" => ["Sent", "Failed"],
+                "Queued" => ["Sent", "Failed", "Delivered"],
+                "Sent" => ["Delivered", "Failed"],
+            ];
             MysqliDb::getInstance()->startTransaction();
             $notifyQueue = [];
             foreach ($messages as $message) {
@@ -17,6 +37,17 @@ try {
                     $obj = new Message();
                     $obj->setID($message["ID"]);
                     if ($obj->read()) {
+                        $current = $obj->getStatus();
+                        if (!isset($allowedTransitions[$current]) || !in_array($message["status"], $allowedTransitions[$current], true)) {
+                            continue;
+                        }
+                        if ($reportingDeviceID !== null && (int)$obj->getDeviceID() !== (int)$reportingDeviceID) {
+                            continue;
+                        }
+                        // Provider (MimSMS) messages are tracked by DLR polling, not by phones.
+                        if (is_string($obj->resultCode) && str_starts_with($obj->resultCode, 'MIM:')) {
+                            continue;
+                        }
                         $obj->setStatus($message["status"]);
                         if (isset($message["deliveredDate"])) {
                             $time = new DateTime($message["deliveredDate"]);

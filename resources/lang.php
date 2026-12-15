@@ -54,8 +54,12 @@ function applyLanguage($language = PRIMARY_LANGUAGE)
  */
 function getLanguageFilePath($language)
 {
+    // Only plain names of files that exist in resources/lang/ (no path traversal).
+    if (!is_string($language) || !preg_match('/^[A-Za-z0-9 _-]{1,64}$/', $language)) {
+        return false;
+    }
     $languageFile = __DIR__ . "/lang/$language.php";
-    if (file_exists($languageFile)) {
+    if (is_file($languageFile)) {
         return $languageFile;
     }
     return false;

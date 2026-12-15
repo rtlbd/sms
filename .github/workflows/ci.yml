@@ -26,14 +26,7 @@ jobs:
         run: composer validate --no-check-publish --no-check-lock
 
       - name: Composer audit
-        run: |
-          set +e
-          composer audit
-          code=$?
-          if [ "$code" -ne 0 ]; then
-            echo "::warning::composer audit reported vulnerabilities (exit $code)"
-          fi
-          exit 0
+        run: composer audit --no-dev --locked
 
       - name: PHP syntax check
         run: |
@@ -57,10 +50,10 @@ jobs:
           HTTPS_PORT=8443
           DB_NAME=app_cloudsms
           DB_USER=app_cloudsms
-          DB_PASS=cloudsms
-          MYSQL_ROOT_PASSWORD=rootpassword
+          DB_PASS=ci-db-password-not-for-production
+          MYSQL_ROOT_PASSWORD=ci-root-password-not-for-production
           TIMEZONE=UTC
-          APP_SECRET_KEY=ci-secret-key-not-for-production
+          APP_SECRET_KEY=0123456789abcdef0123456789abcdef-ci-only
           APP_SESSION_NAME=SMS_GATEWAY
           PURCHASE_CODE=ci
           PMA_ABSOLUTE_URI=https://localhost:8443/phpmyadmin/

@@ -17,6 +17,9 @@ try {
             foreach ($messages as $messageID) {
                 $message = new Message();
                 $message->setID($messageID);
+                if (!$_SESSION["isAdmin"]) {
+                    $message->setUserID($_SESSION["userID"]);
+                }
                 if ($message->read()) {
                     $message->delete();
                     if ($message->getStatus() == "Scheduled") {

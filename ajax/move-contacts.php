@@ -9,6 +9,9 @@ try {
         $ids = $_POST["contacts"];
         $count = count($ids);
         if ($count > 0) {
+            if (!ContactsList::getContactsList((int)$_POST["listID"], (int)$_SESSION["userID"])) {
+                throw new Exception(__("error_list_not_found"));
+            }
             MysqliDb::getInstance()->startTransaction();
             foreach ($ids as $id) {
                 $contact = new Contact();
