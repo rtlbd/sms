@@ -11,7 +11,7 @@
     "he": "^1.2.0",
     "ionicons": "^4.5.5",
     "jquery": "^4.1.0",
-    "jquery-validation": "^1.19.0",
+    "jquery-validation": "^1.22.1",
     "pace-js": "^1.0.2",
     "select2": "^4.0.5",
     "toastr": "^2.1.4",
