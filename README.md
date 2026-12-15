@@ -38,7 +38,9 @@ curl -fsSk --resolve sms.rtlbd.com:443:127.0.0.1 https://sms.rtlbd.com/health
 
 | Command | |
 |---------|---|
-| `make up` | Build & start (`docker compose up -d --build`) |
+| `make up` | Pull the prebuilt image from GHCR and start (no build on the server) |
+| `make up-build` | Build the app image from source and start (development) |
+| `make pull` | Pull newer images without restarting |
 | `make down` | Stop containers |
 | `make log` | Follow logs (`make log SERVICES=app nginx`) |
 | `make backup` | Create local DB backup in `./backups` (+ Telegram if enabled) |
@@ -133,7 +135,7 @@ curl -fsSk -X POST https://sms.rtlbd.com/services/read-messages.php \
 | Service | Role |
 |---------|------|
 | `nginx` | `imzami/nginx` — TLS, HTTP/2 + HTTP/3 (QUIC), Brotli, rate limits, reverse proxy (non-root) |
-| `app` | PHP 8.4 + Apache |
+| `app` | PHP 8.4 + Apache — prebuilt image `ghcr.io/rtlbd/sms` |
 | `db` | MariaDB 11.8 |
 | `cron` | Periodic `cron.php` / subscriptions |
 | `phpmyadmin` | UI at `/phpmyadmin/` (profile `tools`, off by default) |
@@ -151,6 +153,39 @@ nginx serves HTTP/1.1 and HTTP/2 on TCP 443 and HTTP/3 on UDP 443, and advertise
 - If UDP 443 is blocked anywhere (firewall, cloud security group), everything keeps working over HTTP/2 — just without QUIC.
 - If you publish HTTPS on a port other than 443, the `Alt-Svc` port no longer matches and browsers simply stay on HTTP/2.
 - Check from outside: `curl -sI https://sms.rtlbd.com | grep -i alt-svc`, or https://http3check.net.
+
+## Prebuilt image (GHCR)
+
+The server does not build anything: CI builds the app image (amd64 + arm64) on every push to `main` and on `v*.*.*` tags, and publishes it to GitHub Container Registry. `app` and `cron` use the same image.
+
+| Tag | Meaning |
+|-----|---------|
+| `latest` | Newest build of `main` |
+| `sha-1a2b3c4` | Exact commit — **use this in production** |
+| `1.2.3`, `1.2` | Release tag `v1.2.3` |
+
+```env
+# .env
+SMS_IMAGE_TAG=sha-1a2b3c4
+```
+
+```bash
+make up                        # pulls the tag from .env and restarts what changed
+```
+
+**Roll back:** set `SMS_IMAGE_TAG` to the previous tag and run `make up` again (no rebuild).
+
+**Release:** `git tag v1.2.3 && git push origin v1.2.3` publishes `1.2.3` and `1.2`.
+
+**Private package:** if the package is private, log in once on the server with a token that has `read:packages`:
+
+```bash
+echo "$GHCR_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
+```
+
+Or make it public: GitHub → rtlbd → Packages → `sms` → Package settings → Change visibility → Public (the image contains no secrets; config comes from `.env` at runtime).
+
+**Build from source instead** (development, or a server without registry access): `make up-build`.
 
 ## Contributing
 

@@ -131,17 +131,17 @@ jobs:
           chmod 644 certs/privkey.pem
 
       - name: Build images
-        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml build
+        run: docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.ci.yml build
 
       - name: Start stack
-        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d db app nginx
+        run: docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.ci.yml up -d db app nginx
 
       - name: Wait for health endpoint
         run: |
           set +e
           for i in $(seq 1 60); do
             echo "attempt $i"
-            docker compose -f docker-compose.yml -f docker-compose.ci.yml ps
+            docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.ci.yml ps
             if curl -fsSk --max-time 5 "https://127.0.0.1:8443/health" -o /tmp/health.json; then
               echo "health response:"
               cat /tmp/health.json
@@ -154,7 +154,7 @@ jobs:
             sleep 3
           done
           echo "Health check failed"
-          docker compose -f docker-compose.yml -f docker-compose.ci.yml logs
+          docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.ci.yml logs
           exit 1
 
       - name: Nginx health
@@ -189,7 +189,7 @@ jobs:
       - name: Refuses default secrets
         run: |
           set +e
-          docker compose -f docker-compose.yml -f docker-compose.ci.yml run --rm --no-deps \
+          docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.ci.yml run --rm --no-deps \
             -e APP_SECRET_KEY=change-me-to-a-long-random-string -e WAIT_FOR_DB=0 app true
           code=$?
           set -e
@@ -198,15 +198,15 @@ jobs:
 
       - name: Cron container runs
         run: |
-          docker compose -f docker-compose.yml -f docker-compose.ci.yml --profile tools up -d cron
+          docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.ci.yml --profile tools up -d cron
           for _ in $(seq 1 30); do
-            if docker compose -f docker-compose.yml -f docker-compose.ci.yml exec -T cron test -f /tmp/sms-cron-heartbeat; then
-              docker compose -f docker-compose.yml -f docker-compose.ci.yml logs cron | tail -20
+            if docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.ci.yml exec -T cron test -f /tmp/sms-cron-heartbeat; then
+              docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.ci.yml logs cron | tail -20
               exit 0
             fi
             sleep 2
           done
-          docker compose -f docker-compose.yml -f docker-compose.ci.yml logs cron
+          docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.ci.yml logs cron
           exit 1
 
       - name: API search smoke (valid key)
@@ -230,8 +230,8 @@ jobs:
 
       - name: Dump logs on failure
         if: failure()
-        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml logs
+        run: docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.ci.yml logs
 
       - name: Tear down
         if: always()
-        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml --profile tools down -v
+        run: docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.ci.yml --profile tools down -v
