@@ -1,6 +1,9 @@
 # Dependabot: weekly dependency update PRs. Security updates are opened as
 # soon as an advisory is published (enable "Dependabot security updates" in
 # Settings → Code security). Every update PR goes through the full CI.
+#
+# Major versions are NOT proposed automatically: they need code changes and
+# testing with the Android app, so they are done as planned upgrade PRs.
 version: 2
 updates:
   # PHP (composer.json / composer.lock)
@@ -10,15 +13,22 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 5
     labels: ["dependencies", "php"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore(deps)"
 
   # Frontend libraries (package.json / yarn.lock → components/)
+  # The site serves the files committed in components/, which Dependabot does
+  # not update, so routine version PRs would change nothing. Limit 0 turns them
+  # off; security alerts still arrive. To apply one: update package.json, run
+  # `yarn install` (writes components/), test the UI, and commit both.
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     labels: ["dependencies", "frontend"]
     commit-message:
       prefix: "chore(deps)"
@@ -38,6 +48,11 @@ updates:
     schedule:
       interval: "weekly"
     labels: ["dependencies", "docker"]
+    ignore:
+      # Stay on the 11.8 LTS line: only patch releases (11.8.x). Upgrading the
+      # data directory to a new major/minor is one-way — plan it with a backup.
+      - dependency-name: "mariadb"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     commit-message:
       prefix: "chore(deps)"
 
