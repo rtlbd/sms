@@ -135,7 +135,7 @@ services:
 
   db:
     # MariaDB required: dumps use MariaDB collations (e.g. utf8mb3_uca1400_ai_ci)
-    image: mariadb:11.8.8
+    image: mariadb:11.8.10
     container_name: sms-db
     environment:
       TZ: ${TIMEZONE:-Asia/Dhaka}
