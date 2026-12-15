@@ -1,0 +1,12 @@
+# Build the app image from source instead of pulling it from GHCR.
+# Used by CI and for local development:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#   (or: make up-build)
+services:
+  app:
+    build: .
+    pull_policy: build
+
+  cron:
+    # Reuses the image built for "app" (same name and tag) instead of building twice.
+    pull_policy: never
