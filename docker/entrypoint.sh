@@ -22,13 +22,31 @@ MIM_CAMPAIGN_NAME="${MIM_CAMPAIGN_NAME:-SMSGateway}"
 
 export TZ="${TIMEZONE}"
 
-if [ -z "${APP_SECRET_KEY:-}" ]; then
-    APP_SECRET_KEY="$(openssl rand -hex 16)"
-    echo "Generated APP_SECRET_KEY for this container start."
+# Refuse to start with a missing, published or weak session-signing key:
+# anyone who knows it can forge an admin session cookie.
+case "${APP_SECRET_KEY:-}" in
+    ""|change-me*|ci-secret-key*)
+        if [ "${ALLOW_INSECURE_SECRETS:-0}" != "1" ]; then
+            echo "FATAL: APP_SECRET_KEY is empty or a default value. Set it in .env (openssl rand -hex 32)." >&2
+            exit 1
+        fi
+        ;;
+esac
+if [ "${#APP_SECRET_KEY}" -lt 32 ] && [ "${ALLOW_INSECURE_SECRETS:-0}" != "1" ]; then
+    echo "FATAL: APP_SECRET_KEY must be at least 32 characters (openssl rand -hex 32)." >&2
+    exit 1
 fi
+case "$DB_PASS" in
+    ""|cloudsms|Password|password)
+        if [ "${ALLOW_INSECURE_SECRETS:-0}" != "1" ]; then
+            echo "FATAL: DB_PASS is empty or a default value. Set it in .env (openssl rand -hex 24)." >&2
+            exit 1
+        fi
+        ;;
+esac
 
 escape_php() {
-    printf '%s' "$1" | sed "s/'/\\\\'/g"
+    printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g"
 }
 
 # PHP bool for define()

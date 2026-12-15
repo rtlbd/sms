@@ -229,7 +229,8 @@ class JWTSession implements SessionHandlerInterface
                 'path' => '/',
                 'domain' => $this->domain,
                 'samesite' => $this->samesite,
-                'secure' => $this->secure
+                'secure' => $this->secure,
+                'httponly' => true
             ]);
         }
     }

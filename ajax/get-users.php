@@ -28,7 +28,7 @@ try {
                 : "'" . addslashes($user["UserWordFilterMode"]) . "'";
             $expiryDateLocal = is_null($user["UserExpiryDate"]) ? null : getDisplayTime($user["UserExpiryDate"])->format("Y-m-d\TH:i");
             $expiryDate = is_null($expiryDateLocal) ? 'null' : "'{$expiryDateLocal}'";
-            $row[] = "<a href=\"#users\" onclick=\"editUser({$expiryDate}, {$credits}, {$devicesLimit}, {$contactsLimit}, {$apiMinute}, {$apiDay}, {$wordFilterMode}, {$user["UserID"]})\">{$user["UserEmail"]}</a>";
+            $row[] = "<a href=\"#users\" onclick=\"editUser({$expiryDate}, {$credits}, {$devicesLimit}, {$contactsLimit}, {$apiMinute}, {$apiDay}, {$wordFilterMode}, {$user["UserID"]})\">" . htmlentities($user["UserEmail"], ENT_QUOTES) . "</a>";
             $row[] = empty($user["UserMobile"]) ? __("no_data") : htmlentities($user["UserMobile"], ENT_QUOTES);
             $row[] = $user["TotalMessages"];
             $row[] = $user["DevicesConnected"];
@@ -39,7 +39,7 @@ try {
             $row[] = $user["UserDelay"];
             $row[] = getDisplayTime($user["UserDateAdded"])->format("Y-m-d H:i:s");
             $row[] = $user["UserLastLogin"] == null ? __("never") : getDisplayTime($user["UserLastLogin"])->format("Y-m-d H:i:s");
-            $row[] = $user["UserLastLoginIP"] ?? __("no_data") ;
+            $row[] = isset($user["UserLastLoginIP"]) ? htmlentities($user["UserLastLoginIP"], ENT_QUOTES) : __("no_data");
             $data[] = $row;
         }
 

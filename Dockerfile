@@ -1,3 +1,5 @@
+FROM composer:2 AS composer
+
 FROM alpine:3.22
 
 RUN apk add --no-cache \
@@ -45,6 +47,16 @@ RUN apk add --no-cache \
         'ServerName localhost' \
         'ServerTokens Prod' \
         'ServerSignature Off' \
+        '<Directory "/var/www/html/uploads">' \
+        '    AllowOverride None' \
+        '    Options -Indexes -ExecCGI' \
+        '    <FilesMatch "\.(php[0-9]?|phtml|phar)$">' \
+        '        Require all denied' \
+        '    </FilesMatch>' \
+        '    <IfModule php_module>' \
+        '        php_admin_flag engine off' \
+        '    </IfModule>' \
+        '</Directory>' \
         > /etc/apache2/conf.d/sms.conf \
     && chown -R apache:apache /var/www/html /run/apache2 /var/log/apache2
 
@@ -66,7 +78,6 @@ COPY --chown=apache:apache js/ ./js/
 COPY --chown=apache:apache model/ ./model/
 COPY --chown=apache:apache resources/ ./resources/
 COPY --chown=apache:apache services/ ./services/
-COPY --chown=apache:apache vendor/ ./vendor/
 COPY --chown=apache:apache webhooks/ ./webhooks/
 COPY --chown=apache:apache uploads/ ./uploads/
 COPY --chown=apache:apache docker/cron.sh ./docker/cron.sh
@@ -75,7 +86,14 @@ COPY --chown=apache:apache docker/cli-backup.php ./docker/cli-backup.php
 COPY --chown=apache:apache docker/cli-restore.php ./docker/cli-restore.php
 COPY --chown=apache:apache \
     *.php .htaccess composer.json composer.lock logo.png favicon.ico \
+    Contacts.xlsx Example.xlsx Example-MMS.xlsx \
     ./
+
+# Install PHP dependencies inside the image (vendor/ is not committed).
+COPY --from=composer /usr/bin/composer /usr/local/bin/composer
+RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader \
+    && rm -f /usr/local/bin/composer \
+    && rm -rf /root/.composer /tmp/*
 
 # Config is generated at runtime from environment variables.
 RUN rm -f config.php \

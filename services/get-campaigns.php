@@ -37,8 +37,12 @@ try {
                         $user->setID($userID);
                         $user->read();
                         if ($device->getUseOwnerSettings() && $user->getID() != $device->getUserID()) {
-                            $data[$userID]["user"] = $device->getUser();
-                            $data[$userID]["user"]->setSleepTime($user->getSleepTime());
+                            $ownerSettings = clone $device->getUser();
+                            $ownerSettings->setSleepTime($user->getSleepTime());
+                            $data[$userID]["user"] = $ownerSettings->toPublicArray();
+                        } elseif ($user->getID() != $device->getUserID()) {
+                            // Shared device: never send another user's API key to this phone.
+                            $data[$userID]["user"] = $user->toPublicArray();
                         } else {
                             $data[$userID]["user"] = $user;
                         }

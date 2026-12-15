@@ -5,6 +5,10 @@ on:
     branches: [main, master]
   pull_request:
 
+# Least privilege: every job only reads the repository. No job needs secrets.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -19,29 +23,77 @@ jobs:
       - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
         with:
           php-version: "8.4"
-          extensions: mysqli, gd, zip, mbstring, xml, curl
+          extensions: mysqli, gd, zip, mbstring, xml, curl, intl, bcmath, sodium
           coverage: none
+          # Static analysis tool as a standalone phar: not a project dependency.
+          tools: phpstan:2.4.0
 
       - name: Validate composer.json
         run: composer validate --no-check-publish --no-check-lock
 
       - name: Composer audit
-        run: |
-          set +e
-          composer audit
-          code=$?
-          if [ "$code" -ne 0 ]; then
-            echo "::warning::composer audit reported vulnerabilities (exit $code)"
-          fi
-          exit 0
+        run: composer audit --no-dev --locked
 
       - name: PHP syntax check
         run: |
-          find ajax includes model controller services webhooks \
+          find ajax includes model controller services webhooks docker packages \
             -name '*.php' -print0 \
             | xargs -0 -n1 php -l
           find . -maxdepth 1 -name '*.php' -print0 \
             | xargs -0 -n1 php -l
+
+      - name: Install dependencies (for static analysis)
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: PHPStan (static analysis)
+        # Existing findings are recorded in phpstan-baseline.neon; new ones fail the build.
+        run: phpstan analyse --no-progress --error-format=github --memory-limit=1G
+
+  lint:
+    name: Lint (workflows, shell, Dockerfile)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Install pinned linters
+        run: python3 -m pip install --quiet actionlint-py==1.7.12.25 shellcheck-py==0.11.0.1 hadolint-bin==2.15.1
+
+      - name: actionlint (GitHub Actions workflows)
+        run: actionlint -color
+
+      - name: shellcheck (container scripts)
+        run: shellcheck docker/*.sh
+
+      - name: hadolint (Dockerfile)
+        run: hadolint Dockerfile
+
+      - name: No whitespace errors or conflict markers in the PR diff
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: git diff --check "origin/${BASE_REF}...HEAD"
+
+  frontend:
+    name: Frontend (JS syntax & Yarn lockfile)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: JavaScript syntax check (first-party js/)
+        run: |
+          for f in js/*.js; do
+            echo "node --check $f"
+            node --check "$f"
+          done
+
+      - name: Yarn lockfile matches package.json
+        # Installs into a temp dir: the committed components/ folder is not touched.
+        run: yarn install --frozen-lockfile --ignore-scripts --non-interactive --modules-folder "$RUNNER_TEMP/frontend-check"
+
+      - name: Yarn audit (high and critical)
+        run: yarn audit --groups dependencies --level high
 
   docker:
     name: Docker build & smoke
@@ -57,10 +109,10 @@ jobs:
           HTTPS_PORT=8443
           DB_NAME=app_cloudsms
           DB_USER=app_cloudsms
-          DB_PASS=cloudsms
-          MYSQL_ROOT_PASSWORD=rootpassword
+          DB_PASS=ci-db-password-not-for-production
+          MYSQL_ROOT_PASSWORD=ci-root-password-not-for-production
           TIMEZONE=UTC
-          APP_SECRET_KEY=ci-secret-key-not-for-production
+          APP_SECRET_KEY=0123456789abcdef0123456789abcdef-ci-only
           APP_SESSION_NAME=SMS_GATEWAY
           PURCHASE_CODE=ci
           PMA_ABSOLUTE_URI=https://localhost:8443/phpmyadmin/
@@ -75,6 +127,8 @@ jobs:
           openssl req -x509 -nodes -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
             -keyout certs/privkey.pem -out certs/fullchain.pem -days 1 \
             -subj '/CN=localhost'
+          # nginx runs as non-root (UID 101) and must be able to read the key
+          chmod 644 certs/privkey.pem
 
       - name: Build images
         run: docker compose -f docker-compose.yml -f docker-compose.ci.yml build
@@ -106,6 +160,55 @@ jobs:
       - name: Nginx health
         run: curl -fsSk https://localhost:8443/nginx-health | grep -qx 'ok'
 
+      - name: HTTP/2 and HTTP/3 advertised
+        run: |
+          curl -fsSk --http2 -o /dev/null -w '%{http_version}\n' https://localhost:8443/nginx-health | grep -qx '2'
+          curl -fsSkI https://localhost:8443/nginx-health | grep -qi '^alt-svc: h3='
+
+      - name: Real HTTP/3 (QUIC) request
+        run: |
+          python3 -m pip install --quiet aioquic
+          python3 .github/scripts/h3-check.py 127.0.0.1 8443 /nginx-health
+          python3 .github/scripts/h3-check.py 127.0.0.1 8443 /health
+
+      - name: Security smoke (blocked paths, cookie flags)
+        run: |
+          fail=0
+          for p in /cron.php /cron-subscriptions.php /docker/cli-backup.php /docker/migrate.php \
+                   /composer.lock /.env /config.php.example /uploads/x.html /vendor/autoload.php; do
+            code="$(curl -sk -o /dev/null -w '%{http_code}' "https://localhost:8443$p")"
+            echo "$code $p"
+            [ "$code" = "404" ] || fail=1
+          done
+          cookie="$(curl -sk -D - -o /dev/null https://localhost:8443/ | grep -i '^set-cookie: SMS_GATEWAY=')"
+          echo "cookie attributes: $(echo "$cookie" | cut -d';' -f2-)"
+          echo "$cookie" | grep -qi 'httponly' || { echo "session cookie missing HttpOnly"; fail=1; }
+          echo "$cookie" | grep -qi 'secure'   || { echo "session cookie missing Secure"; fail=1; }
+          exit $fail
+
+      - name: Refuses default secrets
+        run: |
+          set +e
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml run --rm --no-deps \
+            -e APP_SECRET_KEY=change-me-to-a-long-random-string -e WAIT_FOR_DB=0 app true
+          code=$?
+          set -e
+          echo "exit code with default APP_SECRET_KEY: $code"
+          [ "$code" -ne 0 ]
+
+      - name: Cron container runs
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml --profile tools up -d cron
+          for _ in $(seq 1 30); do
+            if docker compose -f docker-compose.yml -f docker-compose.ci.yml exec -T cron test -f /tmp/sms-cron-heartbeat; then
+              docker compose -f docker-compose.yml -f docker-compose.ci.yml logs cron | tail -20
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml logs cron
+          exit 1
+
       - name: API search smoke (valid key)
         run: |
           resp="$(curl -fsSk -X POST https://localhost:8443/services/read-messages.php \
@@ -131,4 +234,4 @@ jobs:
 
       - name: Tear down
         if: always()
-        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml down -v
+        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml --profile tools down -v
