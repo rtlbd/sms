@@ -23,7 +23,7 @@
     "guzzlehttp/guzzle": "^7.3.0",
     "google/recaptcha": "^1.2.4",
     "openspout/openspout": "~4.28.5",
-    "kreait/firebase-php": "^7.4",
+    "kreait/firebase-php": "^8.8",
     "opis/json-schema": "^2.3"
   },
   "autoload": {
