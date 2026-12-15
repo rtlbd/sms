@@ -5,6 +5,10 @@ on:
     branches: [main, master, 'claude/**']
   pull_request:
 
+# Least privilege: every job only reads the repository. No job needs secrets.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -19,8 +23,10 @@ jobs:
       - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
         with:
           php-version: "8.4"
-          extensions: mysqli, gd, zip, mbstring, xml, curl
+          extensions: mysqli, gd, zip, mbstring, xml, curl, intl, bcmath, sodium
           coverage: none
+          # Static analysis tool as a standalone phar: not a project dependency.
+          tools: phpstan:2.4.0
 
       - name: Validate composer.json
         run: composer validate --no-check-publish --no-check-lock
@@ -30,11 +36,68 @@ jobs:
 
       - name: PHP syntax check
         run: |
-          find ajax includes model controller services webhooks \
+          find ajax includes model controller services webhooks docker packages \
             -name '*.php' -print0 \
             | xargs -0 -n1 php -l
           find . -maxdepth 1 -name '*.php' -print0 \
             | xargs -0 -n1 php -l
+
+      - name: Install dependencies (for static analysis)
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: PHPStan (static analysis)
+        # Existing findings are recorded in phpstan-baseline.neon; new ones fail the build.
+        run: |
+          # TEMPORARY: print a generated baseline on failure (removed once the baseline is committed)
+          phpstan analyse --no-progress --error-format=github --memory-limit=1G || {
+            phpstan analyse --no-progress --memory-limit=1G --generate-baseline=/tmp/baseline.neon --allow-empty-baseline
+            echo "=====BASELINE-START====="; cat /tmp/baseline.neon; echo "=====BASELINE-END====="; exit 1; }
+
+  lint:
+    name: Lint (workflows, shell, Dockerfile)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Install pinned linters
+        run: python3 -m pip install --quiet actionlint-py==1.7.12.25 shellcheck-py==0.11.0.1 hadolint-bin==2.15.1
+
+      - name: actionlint (GitHub Actions workflows)
+        run: actionlint -color
+
+      - name: shellcheck (container scripts)
+        run: shellcheck docker/*.sh
+
+      - name: hadolint (Dockerfile)
+        run: hadolint Dockerfile
+
+      - name: No whitespace errors or conflict markers in the PR diff
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: git diff --check "origin/${BASE_REF}...HEAD"
+
+  frontend:
+    name: Frontend (JS syntax & Yarn lockfile)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: JavaScript syntax check (first-party js/)
+        run: |
+          for f in js/*.js; do
+            echo "node --check $f"
+            node --check "$f"
+          done
+
+      - name: Yarn lockfile matches package.json
+        # Installs into a temp dir: the committed components/ folder is not touched.
+        run: yarn install --frozen-lockfile --ignore-scripts --non-interactive --modules-folder "$RUNNER_TEMP/frontend-check"
+
+      - name: Yarn audit (high and critical)
+        run: yarn audit --groups dependencies --level high
 
   docker:
     name: Docker build & smoke
@@ -122,7 +185,7 @@ jobs:
             [ "$code" = "404" ] || fail=1
           done
           cookie="$(curl -sk -D - -o /dev/null https://localhost:8443/ | grep -i '^set-cookie: SMS_GATEWAY=')"
-          echo "$cookie" | sed 's/=eyJ[^;]*;/=<jwt>;/'
+          echo "cookie attributes: $(echo "$cookie" | cut -d';' -f2-)"
           echo "$cookie" | grep -qi 'httponly' || { echo "session cookie missing HttpOnly"; fail=1; }
           echo "$cookie" | grep -qi 'secure'   || { echo "session cookie missing Secure"; fail=1; }
           exit $fail
@@ -140,7 +203,7 @@ jobs:
       - name: Cron container runs
         run: |
           docker compose -f docker-compose.yml -f docker-compose.ci.yml --profile tools up -d cron
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if docker compose -f docker-compose.yml -f docker-compose.ci.yml exec -T cron test -f /tmp/sms-cron-heartbeat; then
               docker compose -f docker-compose.yml -f docker-compose.ci.yml logs cron | tail -20
               exit 0

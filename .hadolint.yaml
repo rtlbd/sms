@@ -1,0 +1,7 @@
+# hadolint config (run in CI: "Lint" job). Fails on warnings and errors.
+failure-threshold: warning
+ignored:
+  # Pinning every apk package version breaks the build whenever Alpine publishes
+  # a security patch. The base image (alpine:3.22) is pinned instead, and
+  # Dependabot proposes base-image updates.
+  - DL3018
