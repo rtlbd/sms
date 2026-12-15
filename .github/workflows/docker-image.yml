@@ -1,0 +1,133 @@
+name: Docker image
+
+# Builds the app image (used by both the "app" and "cron" services) and
+# publishes it to GitHub Container Registry, so servers only pull it:
+#
+#   ghcr.io/rtlbd/sms:latest          newest build of main
+#   ghcr.io/rtlbd/sms:sha-<7 chars>   every build of main (pin this in production / roll back with it)
+#   ghcr.io/rtlbd/sms:1.2.3, :1.2     release tags v1.2.3
+#
+# Pull requests build both architectures without pushing, to catch build
+# breaks early. Only the docker CLI is used (no third-party actions).
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUSH: ${{ github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Log in to GHCR
+        if: env.PUSH == 'true'
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Set up buildx
+        run: docker buildx create --name sms-builder --driver docker-container --use --bootstrap
+
+      - name: Build${{ github.event_name != 'pull_request' && ' and push' || '' }}
+        env:
+          ARCH: ${{ matrix.arch }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -eu
+          cache="${IMAGE}:buildcache-${ARCH}"
+          args=(
+            --platform "linux/${ARCH}"
+            --label "org.opencontainers.image.source=${REPO_URL}"
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}"
+            --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            --label "org.opencontainers.image.title=sms"
+            --label "org.opencontainers.image.description=SMS Gateway app (PHP 8.4 + Apache)"
+            --cache-from "type=registry,ref=${cache}"
+            --provenance=false
+          )
+          if [ "$PUSH" = "true" ]; then
+            # Per-architecture tag; the merge job combines them into one multi-arch tag.
+            args+=(
+              --tag "${IMAGE}:build-${GITHUB_SHA}-${ARCH}"
+              --cache-to "type=registry,ref=${cache},mode=max"
+              --push
+            )
+          fi
+          docker buildx build "${args[@]}" .
+
+  publish:
+    name: Publish multi-arch tags
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Log in to GHCR
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Compute tags
+        id: tags
+        run: |
+          set -eu
+          tags=("sha-${GITHUB_SHA::7}")
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            tags+=("latest")
+          elif [[ "$GITHUB_REF" =~ ^refs/tags/v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            tags+=("${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}" "${BASH_REMATCH[1]}.${BASH_REMATCH[2]}")
+          fi
+          echo "list=${tags[*]}" >> "$GITHUB_OUTPUT"
+          echo "Tags: ${tags[*]}"
+
+      - name: Create multi-arch manifest
+        env:
+          TAGS: ${{ steps.tags.outputs.list }}
+        run: |
+          set -eu
+          args=()
+          for t in $TAGS; do args+=(--tag "${IMAGE}:${t}"); done
+          docker buildx imagetools create "${args[@]}" \
+            "${IMAGE}:build-${GITHUB_SHA}-amd64" \
+            "${IMAGE}:build-${GITHUB_SHA}-arm64"
+
+      - name: Show published image
+        env:
+          TAGS: ${{ steps.tags.outputs.list }}
+        run: |
+          first="${TAGS%% *}"
+          docker buildx imagetools inspect "${IMAGE}:${first}"
+          {
+            echo "### Published"
+            for t in $TAGS; do echo "- \`${IMAGE}:${t}\`"; done
+          } >> "$GITHUB_STEP_SUMMARY"
