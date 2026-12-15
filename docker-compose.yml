@@ -1,18 +1,23 @@
 services:
   nginx:
-    image: nginx:1.31.3-alpine
+    # nginx with HTTP/2 + HTTP/3 (QUIC) + Brotli, non-root (UID 101). Source: github.com/rtlbd/nginx
+    # Pinned to the build that is "latest" as of 2026-12-07; bump tag+digest deliberately.
+    image: imzami/nginx:1.31.10-2@sha256:4ee52aeed9b27cb80ba4caa799ef847302d2cce8827d171695eab2e1c8b11bc0
     container_name: sms-nginx
     ports:
       - "${HTTP_PORT:-80}:80"
-      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/tcp"
+      # HTTP/3 (QUIC) runs over UDP — open UDP 443 in the host firewall too
+      - "${HTTPS_PORT:-443}:443/udp"
     volumes:
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      # privkey.pem must be readable by UID 101 (nginx runs as non-root)
       - ./certs:/etc/nginx/certs:ro
     depends_on:
       app:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/nginx-health"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
       interval: 10s
       timeout: 3s
       retries: 5

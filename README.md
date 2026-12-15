@@ -13,7 +13,9 @@ cp .env.example .env
 sed -i "s/^APP_SECRET_KEY=.*/APP_SECRET_KEY=$(openssl rand -hex 32)/" .env
 sed -i "s/^DB_PASS=.*/DB_PASS=$(openssl rand -hex 24)/" .env
 sed -i "s/^MYSQL_ROOT_PASSWORD=.*/MYSQL_ROOT_PASSWORD=$(openssl rand -hex 24)/" .env
-# TLS: put certs/fullchain.pem and certs/privkey.pem in place (not committed)
+# TLS: put certs/fullchain.pem and certs/privkey.pem in place (not committed).
+# nginx runs as non-root (UID 101), so it must be able to read the key:
+sudo chgrp 101 certs/privkey.pem && sudo chmod 640 certs/privkey.pem
 make up
 ```
 
@@ -80,7 +82,7 @@ Cookie auth at `/phpmyadmin/`. Use `.env` DB credentials:
 
 - Docker + Compose v2  
 - Make  
-- Ports `80` and `443` free on the host  
+- Ports `80`/tcp, `443`/tcp and `443`/udp free on the host, and **UDP 443 open in the firewall / cloud security group** (HTTP/3)  
 - Certs: `certs/fullchain.pem` + `certs/privkey.pem` (not in the repo; must cover `sms.rtlbd.com` or `*.rtlbd.com`)
 
 ## Database notes
@@ -130,7 +132,7 @@ curl -fsSk -X POST https://sms.rtlbd.com/services/read-messages.php \
 
 | Service | Role |
 |---------|------|
-| `nginx` | TLS, rate limits, reverse proxy |
+| `nginx` | `imzami/nginx` — TLS, HTTP/2 + HTTP/3 (QUIC), Brotli, rate limits, reverse proxy (non-root) |
 | `app` | PHP 8.4 + Apache |
 | `db` | MariaDB 11.8 |
 | `cron` | Periodic `cron.php` / subscriptions |
@@ -141,3 +143,11 @@ docker compose ps
 docker compose restart nginx
 docker compose down -v   # wipe DB + uploads — destructive
 ```
+
+## HTTP/3 (QUIC)
+
+nginx serves HTTP/1.1 and HTTP/2 on TCP 443 and HTTP/3 on UDP 443, and advertises it with `Alt-Svc: h3=":443"`. Browsers connect over TCP first, then switch to HTTP/3 on later requests.
+
+- If UDP 443 is blocked anywhere (firewall, cloud security group), everything keeps working over HTTP/2 — just without QUIC.
+- If you publish HTTPS on a port other than 443, the `Alt-Svc` port no longer matches and browsers simply stay on HTTP/2.
+- Check from outside: `curl -sI https://sms.rtlbd.com | grep -i alt-svc`, or https://http3check.net.
