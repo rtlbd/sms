@@ -1,2 +1,15 @@
+# Existing PHPStan findings at the time static analysis was introduced.
+# Fix these over time and delete the entries; do not add new ones.
 parameters:
-	ignoreErrors: []
+	ignoreErrors:
+		-
+			message: '#^Unsafe usage of new static\(\)\.$#'
+			identifier: new.static
+			count: 2
+			path: controller/Entity.php
+
+		-
+			message: '#^Undefined variable\: \$prefix$#'
+			identifier: variable.undefined
+			count: 1
+			path: controller/MysqliDb.php

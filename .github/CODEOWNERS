@@ -1,0 +1,26 @@
+# Code owners are requested for review automatically on every PR that touches
+# their paths. With "Require review from Code Owners" enabled in branch
+# protection, their approval is required to merge.
+#
+# The last matching line wins. Replace @zamibd with a team (e.g.
+# @rtlbd/maintainers) once one exists, so reviews don't depend on one person.
+
+# Default owner for everything
+*                           @zamibd
+
+# Security-sensitive: request handling, auth, sessions, data access
+/ajax/                      @zamibd
+/services/                  @zamibd
+/includes/                  @zamibd
+/webhooks/                  @zamibd
+/model/                     @zamibd
+/controller/                @zamibd
+/packages/jwt-session/      @zamibd
+
+# Infrastructure, deployment and CI
+/Dockerfile                 @zamibd
+/docker-compose*.yml        @zamibd
+/docker/                    @zamibd
+/.github/                   @zamibd
+/composer.json              @zamibd
+/composer.lock              @zamibd

@@ -151,3 +151,7 @@ nginx serves HTTP/1.1 and HTTP/2 on TCP 443 and HTTP/3 on UDP 443, and advertise
 - If UDP 443 is blocked anywhere (firewall, cloud security group), everything keeps working over HTTP/2 — just without QUIC.
 - If you publish HTTPS on a port other than 443, the `Alt-Svc` port no longer matches and browsers simply stay on HTTP/2.
 - Check from outside: `curl -sI https://sms.rtlbd.com | grep -i alt-svc`, or https://http3check.net.
+
+## Contributing
+
+All changes go through a pull request into `main`: see [CONTRIBUTING.md](CONTRIBUTING.md) (branches, commits, checks, merging) and [CODE_REVIEW.md](CODE_REVIEW.md) (review standards). Branch protection for `main` has to be enabled once by an admin: [docs/BRANCH_PROTECTION.md](docs/BRANCH_PROTECTION.md).
