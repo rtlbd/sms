@@ -44,10 +44,10 @@ datatables.net@1.13.11, datatables.net@^1.13.0:
   dependencies:
     jquery "1.8 - 4"
 
-dropzone@^5.5.1:
-  version "5.9.3"
-  resolved "https://registry.yarnpkg.com/dropzone/-/dropzone-5.9.3.tgz#b3070ae090fa48cbc04c17535635537ca72d70d6"
-  integrity sha512-Azk8kD/2/nJIuVPK+zQ9sjKMRIpRvNyqn9XwbBHNq+iNuSccbJS6hwm1Woy0pMST0erSo0u4j+KJaodndDk4vA==
+dropzone@^6.3.5:
+  version "6.3.5"
+  resolved "https://registry.yarnpkg.com/dropzone/-/dropzone-6.3.5.tgz#9b60d2abf121b65da62651063a1bd537af06eeb9"
+  integrity sha512-voAoyVj3ZyFwoUVkKMmtfCrp7gbjqKJv3gNCsz0lW1lApcmKILBCbCgBU64hJF4LC4+cs6+peXhsn122fPQqsw==
 
 fastclick@^1.0.6:
   version "1.0.6"
