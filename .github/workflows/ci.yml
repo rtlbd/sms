@@ -68,6 +68,8 @@ jobs:
           openssl req -x509 -nodes -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
             -keyout certs/privkey.pem -out certs/fullchain.pem -days 1 \
             -subj '/CN=localhost'
+          # nginx runs as non-root (UID 101) and must be able to read the key
+          chmod 644 certs/privkey.pem
 
       - name: Build images
         run: docker compose -f docker-compose.yml -f docker-compose.ci.yml build
@@ -98,6 +100,11 @@ jobs:
 
       - name: Nginx health
         run: curl -fsSk https://localhost:8443/nginx-health | grep -qx 'ok'
+
+      - name: HTTP/2 and HTTP/3 advertised
+        run: |
+          curl -fsSk --http2 -o /dev/null -w '%{http_version}\n' https://localhost:8443/nginx-health | grep -qx '2'
+          curl -fsSkI https://localhost:8443/nginx-health | grep -qi '^alt-svc: h3='
 
       - name: API search smoke (valid key)
         run: |
