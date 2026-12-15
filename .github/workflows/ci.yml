@@ -106,6 +106,50 @@ jobs:
           curl -fsSk --http2 -o /dev/null -w '%{http_version}\n' https://localhost:8443/nginx-health | grep -qx '2'
           curl -fsSkI https://localhost:8443/nginx-health | grep -qi '^alt-svc: h3='
 
+      - name: Real HTTP/3 (QUIC) request
+        run: |
+          python3 -m pip install --quiet aioquic
+          python3 .github/scripts/h3-check.py 127.0.0.1 8443 /nginx-health
+          python3 .github/scripts/h3-check.py 127.0.0.1 8443 /health
+
+      - name: Security smoke (blocked paths, cookie flags)
+        run: |
+          fail=0
+          for p in /cron.php /cron-subscriptions.php /docker/cli-backup.php /docker/migrate.php \
+                   /composer.lock /.env /config.php.example /uploads/x.html /vendor/autoload.php; do
+            code="$(curl -sk -o /dev/null -w '%{http_code}' "https://localhost:8443$p")"
+            echo "$code $p"
+            [ "$code" = "404" ] || fail=1
+          done
+          cookie="$(curl -sk -D - -o /dev/null https://localhost:8443/ | grep -i '^set-cookie: SMS_GATEWAY=')"
+          echo "$cookie" | sed 's/=eyJ[^;]*;/=<jwt>;/'
+          echo "$cookie" | grep -qi 'httponly' || { echo "session cookie missing HttpOnly"; fail=1; }
+          echo "$cookie" | grep -qi 'secure'   || { echo "session cookie missing Secure"; fail=1; }
+          exit $fail
+
+      - name: Refuses default secrets
+        run: |
+          set +e
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml run --rm --no-deps \
+            -e APP_SECRET_KEY=change-me-to-a-long-random-string -e WAIT_FOR_DB=0 app true
+          code=$?
+          set -e
+          echo "exit code with default APP_SECRET_KEY: $code"
+          [ "$code" -ne 0 ]
+
+      - name: Cron container runs
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml --profile tools up -d cron
+          for i in $(seq 1 30); do
+            if docker compose -f docker-compose.yml -f docker-compose.ci.yml exec -T cron test -f /tmp/sms-cron-heartbeat; then
+              docker compose -f docker-compose.yml -f docker-compose.ci.yml logs cron | tail -20
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml logs cron
+          exit 1
+
       - name: API search smoke (valid key)
         run: |
           resp="$(curl -fsSk -X POST https://localhost:8443/services/read-messages.php \
@@ -131,4 +175,4 @@ jobs:
 
       - name: Tear down
         if: always()
-        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml down -v
+        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml --profile tools down -v
