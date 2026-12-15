@@ -22,7 +22,7 @@
     "phpmailer/phpmailer": "^7.4",
     "guzzlehttp/guzzle": "^7.3.0",
     "google/recaptcha": "^1.2.4",
-    "openspout/openspout": "~4.28.5",
+    "openspout/openspout": "~4.33.0",
     "kreait/firebase-php": "^7.4",
     "opis/json-schema": "^2.3"
   },
