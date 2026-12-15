@@ -1,0 +1,45 @@
+# Secrets / local config
+.env
+.env.*
+!.env.example
+config.php
+
+# TLS certs (keep directory via .gitkeep if needed)
+certs/*
+!certs/.gitkeep
+!certs/.gitignore
+
+# Dependencies
+/vendor/
+/node_modules/
+
+# User-generated / runtime data
+backups/*
+!backups/.gitkeep
+!backups/.gitignore
+!backups/.htaccess
+
+# Logs and caches
+*.log
+logs/
+tmp/
+cache/
+.cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Yarn
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/sdks
+!.yarn/versions
+.pnp.*

@@ -1,0 +1,6 @@
+# Optional local override: publish MariaDB on the host for GUI clients.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+services:
+  db:
+    ports:
+      - "${DB_PORT:-3306}:3306"

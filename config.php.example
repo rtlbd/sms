@@ -1,0 +1,19 @@
+<?php
+define('DB_SERVER', 'localhost');
+define('DB_USER', 'cloudsms');
+define('DB_PASS', 'Password');
+define('DB_NAME', 'cloudsms');
+define('TIMEZONE', 'Asia/Dhaka');
+define('APP_SECRET_KEY', 'change-me-to-a-long-random-string');
+define('APP_SESSION_NAME', 'SMS_GATEWAY');
+define('PURCHASE_CODE', '');
+
+// MimSMS pending fallback (optional)
+define('MIM_FALLBACK_ENABLED', false);
+define('MIM_FALLBACK_AFTER_SECONDS', 60);
+define('MIM_FAILED_RETRY_ENABLED', false);
+define('MIM_USER_NAME', '');
+define('MIM_API_KEY', '');
+define('MIM_SENDER_ID', '');
+define('MIM_TRANSACTION_TYPE', 'T');
+define('MIM_API_URL', 'https://api.mimsms.com/api/V2/SMS');

@@ -1,0 +1,27 @@
+# VCS / CI / local secrets
+.git
+.github
+.gitignore
+.env
+.env.*
+!.env.example
+config.php
+
+# Build / compose (not needed inside app image)
+Dockerfile
+docker-compose*.yml
+.dockerignore
+
+# Docker support files mounted or used only on host
+docker/mysql
+docker/nginx
+
+# Docs and local junk
+*.md
+!docker/**/*.md
+**/Thumbs.db
+**/.DS_Store
+*.xlsx
+*.xls
+Privacy Policy.txt
+.yarnrc

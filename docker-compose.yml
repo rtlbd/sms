@@ -1,0 +1,154 @@
+services:
+  nginx:
+    image: nginx:1.31.3-alpine
+    container_name: sms-nginx
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  app:
+    build: .
+    container_name: sms-app
+    expose:
+      - "8080"
+    environment:
+      TZ: ${TIMEZONE:-Asia/Dhaka}
+      DB_SERVER: db
+      DB_USER: ${DB_USER:-app_cloudsms}
+      DB_PASS: ${DB_PASS:-cloudsms}
+      DB_NAME: ${DB_NAME:-app_cloudsms}
+      TIMEZONE: ${TIMEZONE:-Asia/Dhaka}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-change-me-to-a-long-random-string}
+      APP_SESSION_NAME: ${APP_SESSION_NAME:-SMS_GATEWAY}
+      PURCHASE_CODE: ${PURCHASE_CODE:-}
+      WAIT_FOR_DB: "1"
+      MIM_FALLBACK_ENABLED: ${MIM_FALLBACK_ENABLED:-0}
+      MIM_FALLBACK_AFTER_SECONDS: ${MIM_FALLBACK_AFTER_SECONDS:-60}
+      MIM_FAILED_RETRY_ENABLED: ${MIM_FAILED_RETRY_ENABLED:-0}
+      MIM_USER_NAME: ${MIM_USER_NAME:-}
+      MIM_API_KEY: ${MIM_API_KEY:-}
+      MIM_SENDER_ID: ${MIM_SENDER_ID:-}
+      MIM_TRANSACTION_TYPE: ${MIM_TRANSACTION_TYPE:-T}
+      MIM_API_URL: ${MIM_API_URL:-https://api.mimsms.com/api/V2/SMS}
+      MIM_CAMPAIGN_NAME: ${MIM_CAMPAIGN_NAME:-SMSGateway}
+    volumes:
+      - uploads_data:/var/www/html/uploads
+      - ./backups:/var/www/html/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/services/health.php"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+
+  cron:
+    build: .
+    container_name: sms-cron
+    command: ["/bin/sh", "/var/www/html/docker/cron.sh"]
+    environment:
+      TZ: ${TIMEZONE:-Asia/Dhaka}
+      DB_SERVER: db
+      DB_USER: ${DB_USER:-app_cloudsms}
+      DB_PASS: ${DB_PASS:-cloudsms}
+      DB_NAME: ${DB_NAME:-app_cloudsms}
+      TIMEZONE: ${TIMEZONE:-Asia/Dhaka}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-change-me-to-a-long-random-string}
+      APP_SESSION_NAME: ${APP_SESSION_NAME:-SMS_GATEWAY}
+      PURCHASE_CODE: ${PURCHASE_CODE:-}
+      WAIT_FOR_DB: "1"
+      WAIT_FOR_SCHEMA: "1"
+      CRON_INTERVAL: ${CRON_INTERVAL:-60}
+      MIM_FALLBACK_ENABLED: ${MIM_FALLBACK_ENABLED:-0}
+      MIM_FALLBACK_AFTER_SECONDS: ${MIM_FALLBACK_AFTER_SECONDS:-60}
+      MIM_FAILED_RETRY_ENABLED: ${MIM_FAILED_RETRY_ENABLED:-0}
+      MIM_USER_NAME: ${MIM_USER_NAME:-}
+      MIM_API_KEY: ${MIM_API_KEY:-}
+      MIM_SENDER_ID: ${MIM_SENDER_ID:-}
+      MIM_TRANSACTION_TYPE: ${MIM_TRANSACTION_TYPE:-T}
+      MIM_API_URL: ${MIM_API_URL:-https://api.mimsms.com/api/V2/SMS}
+      MIM_CAMPAIGN_NAME: ${MIM_CAMPAIGN_NAME:-SMSGateway}
+    volumes:
+      - ./backups:/var/www/html/backups
+    depends_on:
+      db:
+        condition: service_healthy
+      app:
+        condition: service_healthy
+    healthcheck:
+      # Heartbeat file is refreshed every cron loop.
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/sms-cron-heartbeat -mmin -3 2>/dev/null)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+
+  phpmyadmin:
+    image: phpmyadmin:5.2.3
+    container_name: sms-phpmyadmin
+    expose:
+      - "80"
+    environment:
+      # Cookie auth (login form). Do not set PMA_USER/PMA_PASSWORD — that enables auto-login.
+      PMA_HOST: db
+      PMA_PORT: 3306
+      UPLOAD_LIMIT: 64M
+      PMA_ABSOLUTE_URI: ${PMA_ABSOLUTE_URI:-https://localhost/phpmyadmin/}
+      APACHE_SERVERNAME: localhost
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  db:
+    # MariaDB required: dumps use MariaDB collations (e.g. utf8mb3_uca1400_ai_ci)
+    image: mariadb:11.8.8
+    container_name: sms-db
+    environment:
+      TZ: ${TIMEZONE:-Asia/Dhaka}
+      MYSQL_DATABASE: ${DB_NAME:-app_cloudsms}
+      MYSQL_USER: ${DB_USER:-app_cloudsms}
+      MYSQL_PASSWORD: ${DB_PASS:-cloudsms}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MARIADB_AUTO_UPGRADE: "1"
+    # No host ports — only reachable as hostname "db" on the compose network.
+    expose:
+      - "3306"
+    volumes:
+      - db_data:/var/lib/mysql
+      # Place a .sql dump here to auto-import on first start:
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  db_data:
+  uploads_data:

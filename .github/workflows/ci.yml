@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php:
+    name: PHP lint & Composer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+        with:
+          php-version: "8.4"
+          extensions: mysqli, gd, zip, mbstring, xml, curl
+          coverage: none
+
+      - name: Validate composer.json
+        run: composer validate --no-check-publish --no-check-lock
+
+      - name: Composer audit
+        run: |
+          set +e
+          composer audit
+          code=$?
+          if [ "$code" -ne 0 ]; then
+            echo "::warning::composer audit reported vulnerabilities (exit $code)"
+          fi
+          exit 0
+
+      - name: PHP syntax check
+        run: |
+          find ajax includes model controller services webhooks \
+            -name '*.php' -print0 \
+            | xargs -0 -n1 php -l
+          find . -maxdepth 1 -name '*.php' -print0 \
+            | xargs -0 -n1 php -l
+
+  docker:
+    name: Docker build & smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Create CI env file
+        run: |
+          cp .env.example .env
+          cat > .env <<'EOF'
+          HTTP_PORT=8088
+          HTTPS_PORT=8443
+          DB_NAME=app_cloudsms
+          DB_USER=app_cloudsms
+          DB_PASS=cloudsms
+          MYSQL_ROOT_PASSWORD=rootpassword
+          TIMEZONE=UTC
+          APP_SECRET_KEY=ci-secret-key-not-for-production
+          APP_SESSION_NAME=SMS_GATEWAY
+          PURCHASE_CODE=ci
+          PMA_ABSOLUTE_URI=https://localhost:8443/phpmyadmin/
+          CRON_INTERVAL=60
+          EOF
+          # Strip leading spaces from indented heredoc lines
+          sed -i 's/^[[:space:]]*//' .env
+
+      - name: Generate CI TLS certs
+        run: |
+          mkdir -p certs
+          openssl req -x509 -nodes -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+            -keyout certs/privkey.pem -out certs/fullchain.pem -days 1 \
+            -subj '/CN=localhost'
+
+      - name: Build images
+        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml build
+
+      - name: Start stack
+        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d db app nginx
+
+      - name: Wait for health endpoint
+        run: |
+          set +e
+          for i in $(seq 1 60); do
+            echo "attempt $i"
+            docker compose -f docker-compose.yml -f docker-compose.ci.yml ps
+            if curl -fsSk --max-time 5 "https://127.0.0.1:8443/health" -o /tmp/health.json; then
+              echo "health response:"
+              cat /tmp/health.json
+              if grep -q '"status":"ok"' /tmp/health.json \
+                && grep -q '"database":"ok"' /tmp/health.json \
+                && grep -q '"schema":"ok"' /tmp/health.json; then
+                exit 0
+              fi
+            fi
+            sleep 3
+          done
+          echo "Health check failed"
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml logs
+          exit 1
+
+      - name: Nginx health
+        run: curl -fsSk https://localhost:8443/nginx-health | grep -qx 'ok'
+
+      - name: API search smoke (valid key)
+        run: |
+          resp="$(curl -fsSk -X POST https://localhost:8443/services/read-messages.php \
+            -d 'key=ci_test_api_key_0123456789abcdef' \
+            -d 'q=CEN2C7EKOU')"
+          echo "$resp" | tee /tmp/search.json
+          echo "$resp" | grep -q '"success":true'
+          echo "$resp" | grep -q 'CEN2C7EKOU'
+
+      - name: API auth smoke (invalid key)
+        run: |
+          code="$(curl -sk -o /tmp/bad.json -w '%{http_code}' -X POST \
+            https://localhost:8443/services/read-messages.php \
+            -d 'key=bad-key' -d 'q=test')"
+          echo "HTTP $code"
+          cat /tmp/bad.json
+          grep -q '"success":false' /tmp/bad.json
+          grep -q '"code":401' /tmp/bad.json
+
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml logs
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.ci.yml down -v

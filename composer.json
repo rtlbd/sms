@@ -1,0 +1,40 @@
+{
+  "name": "rbsoft/sms-gateway",
+  "description": "Create your own SMS Gateway using your mobile phone.",
+  "repositories": [
+    {
+      "type": "path",
+      "url": "packages/jwt-session",
+      "options": {
+        "symlink": false
+      }
+    }
+  ],
+  "require": {
+    "php": ">=8.2",
+    "ext-json": "*",
+    "ext-openssl": "*",
+    "ext-ctype": "*",
+    "phpoffice/phpspreadsheet": "^1.18.0",
+    "ravibpatel/jwt-session": "1.0.9",
+    "firebase/php-jwt": "^7.0.2",
+    "chillerlan/php-qrcode": "^4.3.4",
+    "phpmailer/phpmailer": "^6.5.1",
+    "guzzlehttp/guzzle": "^7.3.0",
+    "google/recaptcha": "^1.2.4",
+    "openspout/openspout": "~4.28.5",
+    "kreait/firebase-php": "^7.4",
+    "opis/json-schema": "^2.3"
+  },
+  "autoload": {
+    "classmap": [
+      "model/",
+      "controller/"
+    ],
+    "files": [
+      "includes/functions.php",
+      "includes/SmsLengthCalculator.php",
+      "resources/lang.php"
+    ]
+  }
+}

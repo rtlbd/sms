@@ -1,0 +1,12 @@
+# CI override: load minimal fixture, skip phpMyAdmin/cron.
+services:
+  db:
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./docker/mysql/ci:/docker-entrypoint-initdb.d:ro
+
+  phpmyadmin:
+    profiles: ["tools"]
+
+  cron:
+    profiles: ["tools"]
