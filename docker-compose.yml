@@ -26,7 +26,8 @@ services:
 
   app:
     # Prebuilt image from GHCR (built by .github/workflows/docker-image.yml).
-    # Pin SMS_IMAGE_TAG to a sha-xxxxxxx tag in production; build locally with docker-compose.build.yml.
+    # latest = newest release; pin SMS_IMAGE_TAG to a version (e.g. 1.2.3) in production.
+    # Build locally instead with docker-compose.build.yml.
     image: ${SMS_IMAGE:-ghcr.io/rtlbd/sms}:${SMS_IMAGE_TAG:-latest}
     container_name: sms-app
     expose:

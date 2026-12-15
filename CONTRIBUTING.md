@@ -127,7 +127,7 @@ A PR can be merged into `main` only when:
 
 Merge with **Squash and merge**; the squash commit title is the PR title (Conventional Commit form). Delete the branch afterwards.
 
-After merging, deploy with `make up` on the server (take `make backup` first if the PR changes the database) and watch `make log` and `/health`.
+Merging does not deploy anything. To ship, cut a release from `main` (`git tag -a v1.2.3 -m v1.2.3 && git push origin v1.2.3`, Semantic Versioning: breaking → major, feature → minor, fix → patch). CI publishes the image `ghcr.io/rtlbd/sms:1.2.3` (and `latest`). On the server set `SMS_IMAGE_TAG=1.2.3` in `.env` and run `make up` (take `make backup` first if the release changes the database), then watch `make log` and `/health`.
 
 ## Hotfixes
 

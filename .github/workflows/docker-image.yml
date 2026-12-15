@@ -3,9 +3,13 @@ name: Docker image
 # Builds the app image (used by both the "app" and "cron" services) and
 # publishes it to GitHub Container Registry, so servers only pull it:
 #
-#   ghcr.io/rtlbd/sms:latest          newest build of main
-#   ghcr.io/rtlbd/sms:sha-<7 chars>   every build of main (pin this in production / roll back with it)
-#   ghcr.io/rtlbd/sms:1.2.3, :1.2     release tags v1.2.3
+#   Release (git tag v1.2.3, or a GitHub Release with that tag):
+#     ghcr.io/rtlbd/sms:1.2.3, :1.2, :latest, :sha-<7>   <- production uses these
+#   Push to main:
+#     ghcr.io/rtlbd/sms:main, :sha-<7>                    <- testing / staging only
+#
+# "latest" therefore always means the newest RELEASE, never an unreleased
+# commit. A release tag is published only if its commit is already on main.
 #
 # Pull requests build both architectures without pushing, to catch build
 # breaks early. Only the docker CLI is used (no third-party actions).
@@ -45,7 +49,18 @@ jobs:
     env:
       PUSH: ${{ github.event_name != 'pull_request' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Release tag must point to a commit on main
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag ${GITHUB_REF_NAME} points to a commit that is not on main. Merge via PR first, then tag main."
+            exit 1
+          fi
 
       - name: Log in to GHCR
         if: env.PUSH == 'true'
@@ -103,9 +118,13 @@ jobs:
           set -eu
           tags=("sha-${GITHUB_SHA::7}")
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then
-            tags+=("latest")
+            tags+=("main")
           elif [[ "$GITHUB_REF" =~ ^refs/tags/v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
-            tags+=("${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}" "${BASH_REMATCH[1]}.${BASH_REMATCH[2]}")
+            # Stable release: version tags + latest
+            tags+=("${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}" "${BASH_REMATCH[1]}.${BASH_REMATCH[2]}" "latest")
+          elif [[ "$GITHUB_REF" =~ ^refs/tags/v(.+)$ ]]; then
+            # Pre-release such as v1.3.0-rc.1: its own tag only, never latest
+            tags+=("${BASH_REMATCH[1]}")
           fi
           echo "list=${tags[*]}" >> "$GITHUB_OUTPUT"
           echo "Tags: ${tags[*]}"

@@ -156,17 +156,20 @@ nginx serves HTTP/1.1 and HTTP/2 on TCP 443 and HTTP/3 on UDP 443, and advertise
 
 ## Prebuilt image (GHCR)
 
-The server does not build anything: CI builds the app image (amd64 + arm64) on every push to `main` and on `v*.*.*` tags, and publishes it to GitHub Container Registry. `app` and `cron` use the same image.
+The server does not build anything: CI builds the app image (amd64 + arm64) and publishes it to GitHub Container Registry. `app` and `cron` use the same image.
 
-| Tag | Meaning |
-|-----|---------|
-| `latest` | Newest build of `main` |
-| `sha-1a2b3c4` | Exact commit — **use this in production** |
-| `1.2.3`, `1.2` | Release tag `v1.2.3` |
+| Tag | Published when | Use for |
+|-----|----------------|---------|
+| `1.2.3` | Release `v1.2.3` | **Production** (pin this) |
+| `1.2` | Newest `v1.2.x` release | Production, auto patch updates |
+| `latest` | Newest **release** | Quick start |
+| `1.3.0-rc.1` | Pre-release tag `v1.3.0-rc.1` | Staging (never becomes `latest`) |
+| `main` | Every push to `main` (unreleased) | Staging / testing only |
+| `sha-1a2b3c4` | Every build | Exact commit, rollback |
 
 ```env
 # .env
-SMS_IMAGE_TAG=sha-1a2b3c4
+SMS_IMAGE_TAG=1.2.3
 ```
 
 ```bash
@@ -175,7 +178,15 @@ make up                        # pulls the tag from .env and restarts what chang
 
 **Roll back:** set `SMS_IMAGE_TAG` to the previous tag and run `make up` again (no rebuild).
 
-**Release:** `git tag v1.2.3 && git push origin v1.2.3` publishes `1.2.3` and `1.2`.
+**Release** (from `main`, after the PR is merged and CI is green):
+
+```bash
+git switch main && git pull
+git tag -a v1.2.3 -m "v1.2.3"
+git push origin v1.2.3
+```
+
+Or on GitHub: **Releases → Draft a new release → Choose a tag → `v1.2.3` (create on `main`) → Publish**. Either way the *Docker image* workflow publishes `1.2.3`, `1.2` and `latest` (about a minute). A tag whose commit is not on `main` is rejected.
 
 **Private package:** if the package is private, log in once on the server with a token that has `read:packages`:
 
