@@ -2,7 +2,7 @@ services:
   nginx:
     # nginx with HTTP/2 + HTTP/3 (QUIC) + Brotli, non-root (UID 101). Source: github.com/rtlbd/nginx
     # Pinned to the build that is "latest" as of 2026-12-07; bump tag+digest deliberately.
-    image: imzami/nginx:1.31.10-2@sha256:4ee52aeed9b27cb80ba4caa799ef847302d2cce8827d171695eab2e1c8b11bc0
+    image: imzami/nginx:1.31.10-2@sha256:ef45f25fd5bda2c61b837c0a5c2d20151f143eda0b440ce8fdbd9d65f511c53a
     container_name: sms-nginx
     ports:
       - "${HTTP_PORT:-80}:80"
